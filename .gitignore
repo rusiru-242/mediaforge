@@ -212,7 +212,7 @@ docker-compose.override.yml
 
 # Allow test fixtures
 !**/src/test/resources/fixtures/**
-!docs/diagrams/*.svg
+
 *.pdf
 
 # Temporary upload/download/conversion directories

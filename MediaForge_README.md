@@ -1,6 +1,3 @@
-<p align="center">
-  <img src="docs/diagrams/logo-placeholder.svg" alt="MediaForge Logo" width="120"/>
-</p>
 
 <h1 align="center">MediaForge</h1>
 <p align="center">
@@ -8,18 +5,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rusiru-242/mediaforge/actions/workflows/web-ci.yml">
-    <img src="https://github.com/rusiru-242/mediaforge/actions/workflows/web-ci.yml/badge.svg" alt="Web CI"/>
-  </a>
-  <a href="https://github.com/rusiru-242/mediaforge/actions/workflows/backend-ci.yml">
-    <img src="https://github.com/rusiru-242/mediaforge/actions/workflows/backend-ci.yml/badge.svg" alt="Backend CI"/>
-  </a>
-  <a href="https://github.com/rusiru-242/mediaforge/actions/workflows/flutter-desktop-ci.yml">
-    <img src="https://github.com/rusiru-242/mediaforge/actions/workflows/flutter-desktop-ci.yml/badge.svg" alt="Flutter Desktop CI"/>
-  </a>
-  <a href="https://github.com/rusiru-242/mediaforge/actions/workflows/flutter-mobile-ci.yml">
-    <img src="https://github.com/rusiru-242/mediaforge/actions/workflows/flutter-mobile-ci.yml/badge.svg" alt="Flutter Mobile CI"/>
-  </a>
   <a href="https://github.com/rusiru-242/mediaforge/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"/>
   </a>
@@ -43,6 +28,17 @@
 - 🛡️ **Smart File Safety** — Collision-free output naming, atomic writes, and automatic cleanup of partial failed downloads.
 - 🔒 **Privacy by Design** — Zero user accounts, zero logins, zero database storage. All jobs are tracked in-memory.
 - 🛡️ **Ephemeral Lifecycle** — Processed files and media caches are automatically purged after 24 hours.
+
+---
+
+## 📥 Download MediaForge
+
+Download the Android and Windows applications:
+
+🚀 **[Download MediaForge — Android & Windows](https://drive.google.com/drive/folders/1kz0lovluEP27UXQqaHI8vtbx2b8IcuI9)**
+
+📱 Android APK  
+🖥️ Windows Desktop Installer
 
 ---
 
@@ -107,7 +103,6 @@ MediaForge is a **monorepo** composed of four primary applications:
 | Testing Suites | Vitest (Web), JUnit 5 (Backend), Flutter Test (Desktop) |
 | Media Processing | FFmpeg 6+, FFprobe |
 | Storage | Ephemeral local filesystem / S3-compatible |
-| DevOps & CI/CD | GitHub Actions, Docker, Docker Compose |
 
 ---
 
@@ -135,8 +130,6 @@ mediaforge/
 │   ├── downloader/               # Phase 04 Downloader architecture & docs
 │   ├── web/                      # Phase 03 Web architecture & API docs
 │   └── roadmap/                  # Development phases & roadmap
-├── .github/
-│   └── workflows/                # Web, Backend, and Flutter Desktop CI workflows
 ├── docker-compose.yml
 └── README.md
 ```
@@ -253,6 +246,3 @@ MediaForge is designed to download and transcode media only from sources that th
 
 ---
 
-<p align="center">
-  Built with ❤️ by <a href="https://github.com/rusiru-242">rusiru-242</a>
-</p>
