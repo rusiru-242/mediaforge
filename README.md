@@ -1,4 +1,3 @@
-
 <h1 align="center">MediaForge</h1>
 <p align="center">
   <strong>All-in-one cross-platform media downloader & universal media converter</strong>
