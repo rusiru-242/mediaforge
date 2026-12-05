@@ -278,3 +278,7 @@ dist-electron/
 Pc_Mob/*
 !Pc_Mob/*.exe
 !Pc_Mob/*.apk
+
+# Local release bundle: binaries are shared outside Git; keep the release notes.
+/MediaForge-Release/*
+!/MediaForge-Release/RELEASE_NOTES.md

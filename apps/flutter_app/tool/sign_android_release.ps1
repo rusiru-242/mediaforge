@@ -4,6 +4,7 @@ param(
     [string]$FlutterSdk,
     [string]$AndroidSdk,
     [string]$JavaHome,
+    [string]$OnlineApiBase,
     [switch]$ConsolePrompt
 )
 $ErrorActionPreference = 'Stop'
@@ -120,7 +121,9 @@ try {
     Set-SigningStatus 'resolving_dependencies'
     Invoke-LoggedTool $flutter @('pub','get') (Join-Path $buildRoot 'android-production-pub-get.log')
     Set-SigningStatus 'building_release'
-    Invoke-LoggedTool $flutter @('build','apk','--release') (Join-Path $buildRoot 'android-production-release-build.log')
+    $buildArguments = @('build','apk','--release')
+    if ($OnlineApiBase) { $buildArguments += "--dart-define=MEDIAFORGE_ONLINE_API_BASE=$OnlineApiBase" }
+    Invoke-LoggedTool $flutter $buildArguments (Join-Path $buildRoot 'android-production-release-build.log')
     $apk = Join-Path $buildRoot 'app/outputs/flutter-apk/app-release.apk'
     Set-SigningStatus 'verifying_apk_signature'
     $signatureLog = Join-Path $buildRoot 'android-production-apksigner.log'
