@@ -8,9 +8,27 @@ RUN mvn -B -ntp package -DskipTests
 
 # yt-dlp needs a maintained JS engine for YouTube challenge solving.
 FROM node:22-bookworm-slim AS javascript
+
+# YouTube PO token provider (bgutil) in script mode: yt-dlp runs it on demand with node,
+# so no extra long-running process is needed. Keep in sync with the pip plugin version below.
+FROM node:22-bookworm-slim AS potprovider
+ARG BGUTIL_POT_VERSION=2.0.2
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --single-branch --branch "${BGUTIL_POT_VERSION}" \
+        https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /src \
+    && cd /src/server \
+    && npm ci --no-audit --no-fund \
+    && npx tsc \
+    && npm prune --omit=dev --no-audit --no-fund \
+    && mkdir -p /opt/bgutil/server \
+    && cp -r build node_modules package.json /opt/bgutil/server/
+
 FROM eclipse-temurin:21-jre-noble AS runtime
 WORKDIR /app
-ARG YTDLP_VERSION=2026.10.26
+ARG YTDLP_VERSION=2026.11.23
+ARG BGUTIL_POT_VERSION=2.0.2
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ffmpeg \
@@ -22,6 +40,7 @@ RUN apt-get update \
         libstdc++6 \
     && python3 -m venv /opt/extractor \
     && /opt/extractor/bin/pip install --no-cache-dir "yt-dlp[default]==${YTDLP_VERSION}" \
+        "bgutil-ytdlp-pot-provider==${BGUTIL_POT_VERSION}" \
     && ln -sf /opt/extractor/bin/yt-dlp /usr/local/bin/yt-dlp \
     && ln -sf /opt/extractor/bin/yt-dlp /usr/bin/yt-dlp \
     && chmod -R a+rx /opt/extractor \
@@ -29,10 +48,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 mediaforge \
     && useradd --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin mediaforge \
-    && mkdir -p /app/storage /app/tmp \
+    && mkdir -p /app/storage /app/tmp /app/tmp/cache \
     && chown -R mediaforge:mediaforge /app/storage /app/tmp /opt/extractor
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/node
-RUN chmod a+rx /usr/local/bin/node
+COPY --from=potprovider /opt/bgutil/server /opt/bgutil/server
+RUN chmod a+rx /usr/local/bin/node && chmod -R a+rX /opt/bgutil
 COPY --from=builder /workspace/target/mediaforge-backend-1.0.0.jar /app/mediaforge-backend.jar
 ENV PATH="/opt/extractor/bin:/usr/local/bin:${PATH}" \
     PORT=8081 \
@@ -44,12 +64,19 @@ ENV PATH="/opt/extractor/bin:/usr/local/bin:${PATH}" \
     FFPROBE_PATH=/usr/bin/ffprobe \
     YTDLP_PATH=/usr/local/bin/yt-dlp \
     YTDLP_JS_RUNTIMES=node:/usr/local/bin/node \
+    YTDLP_POT_PROVIDER_HOME=/opt/bgutil/server \
+    XDG_CACHE_HOME=/app/tmp/cache \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/app/tmp" \
     OMP_NUM_THREADS=1
 USER 10001:10001
 RUN ffmpeg -version && ffprobe -version \
     && yt-dlp --version && /usr/local/bin/yt-dlp --version && /opt/extractor/bin/yt-dlp --version \
     && node --version \
+    && test -f /opt/bgutil/server/build/generate_once.js \
+    && node /opt/bgutil/server/build/generate_once.js --version \
+    && node -e "require('/opt/bgutil/server/node_modules/canvas')" \
+    && /opt/extractor/bin/python3 -c "import yt_dlp_plugins.extractor.getpot_bgutil_script" \
+    && test -w /app/tmp/cache \
     && test -x /usr/local/bin/yt-dlp && test -x /opt/extractor/bin/yt-dlp \
     && test -x /usr/bin/ffmpeg && test -x /usr/bin/ffprobe \
     && test -x /usr/local/bin/node \

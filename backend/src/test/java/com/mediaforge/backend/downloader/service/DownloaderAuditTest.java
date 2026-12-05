@@ -30,12 +30,15 @@ class DownloaderAuditTest {
                 .doesNotContain("SECRET", "private", "source.mp4").contains("[remote URL]", "[local path]");
     }
 
-    @ParameterizedTest @CsvSource({"HTTP Error 429: Too Many Requests,RATE_LIMITED", "worker 429 started,EXTRACTOR_FAILURE",
-            "private video,PRIVATE_CONTENT", "login required,LOGIN_REQUIRED",
-            "Sign in to confirm your age,LOGIN_REQUIRED",
+    @ParameterizedTest @CsvSource({"HTTP Error 429: Too Many Requests,RATE_LIMITED", "worker 429 started,EXTRACTION_FAILED",
+            "private video,VIDEO_PRIVATE", "login required,LOGIN_REQUIRED",
+            "Sign in to confirm your age,AGE_RESTRICTED",
+            "members-only content,LOGIN_REQUIRED",
             "Sign in to confirm you're not a bot,SOURCE_ACCESS_DENIED",
             "HTTP Error 503: Service Unavailable,UPSTREAM_FAILURE",
-            "not available in your country,REGION_RESTRICTED", "HTTP 404,MEDIA_UNAVAILABLE", "connection timed out,NETWORK_FAILURE",
+            "not available in your country,REGION_RESTRICTED", "HTTP 404,VIDEO_UNAVAILABLE",
+            "Video unavailable. This video has been removed,VIDEO_UNAVAILABLE", "connection timed out,NETWORK_FAILURE",
+            "The current session has been rate-limited by YouTube for up to an hour,RATE_LIMITED",
             "unsupported URL,UNSUPPORTED_MEDIA", "Unexpected response from webpage request,SOURCE_ACCESS_DENIED", "DRM protected,DRM_PROTECTED"})
     void classifiesFailuresWithoutLeakingSecrets(String raw, String code) {
         assertThat(ExtractorErrors.describe(raw+" https://example.com/?token=SECRET C:\\private\\file"))
@@ -113,6 +116,39 @@ class DownloaderAuditTest {
         var metadata = (com.mediaforge.backend.downloader.model.MediaMetadata) method.invoke(extractor,
                 "https://example.com/watch?token=SECRET", URI.create("https://www.youtube.com/watch?v=owned"));
 
-        assertThat(metadata.getMessage()).contains("EXTRACTOR_FAILURE").doesNotContain("SECRET", "example.com");
+        assertThat(metadata.getMessage()).contains("EXTRACTION_FAILED").doesNotContain("SECRET", "example.com");
+    }
+
+    @Test void providerWarningsDoNotOverrideTheRealExtractorError() {
+        // Real yt-dlp stderr shape: PO token provider warning lines precede the fatal ERROR line.
+        String stderr = """
+                WARNING: [youtube] [pot:bgutil:http] Error reaching GET http://127.0.0.1:4416/ping (caused by TransportError). HTTP Error 502: Bad Gateway
+                [youtube] [pot:bgutil:script-node] Generating a gvs PO Token for mweb client via bgutil script
+                ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video
+                """;
+        assertThat(ExtractorErrors.describe(stderr)).startsWith("[VIDEO_PRIVATE]");
+        assertThat(ExtractorErrors.isRetryable(stderr)).isFalse();
+        assertThat(ExtractorErrors.diagnosticCategory(stderr)).isEqualTo("OTHER");
+        // Without an ERROR line the full text is still classified.
+        assertThat(ExtractorErrors.describe("connection reset by peer")).startsWith("[NETWORK_FAILURE]");
+    }
+
+    @Test void rateLimitsAndAccessChecksAreNotRetriedButTransientFailuresAre() {
+        assertThat(ExtractorErrors.isRetryable("ERROR: Sign in to confirm you're not a bot")).isFalse();
+        assertThat(ExtractorErrors.isRetryable("ERROR: HTTP Error 429: Too Many Requests")).isFalse();
+        assertThat(ExtractorErrors.isRetryable("ERROR: The current session has been rate-limited by YouTube")).isFalse();
+        assertThat(ExtractorErrors.isRetryable("ERROR: Sign in to confirm your age")).isFalse();
+        assertThat(ExtractorErrors.isRetryable("ERROR: Read timed out")).isTrue();
+        assertThat(ExtractorErrors.isRetryable("ERROR: HTTP Error 503: Service Unavailable")).isTrue();
+        // Captured from yt-dlp 2026.11.23 when the egress connection is refused.
+        String refused = "ERROR: [youtube] abc: Unable to download API page: ('Unable to connect to proxy', "
+                + "NewConnectionError(\"HTTPSConnection(host='127.0.0.1', port=9): Failed to establish a new connection\"))";
+        assertThat(ExtractorErrors.isRetryable(refused)).isTrue();
+        assertThat(ExtractorErrors.describe(refused)).startsWith("[NETWORK_FAILURE]");
+    }
+
+    @Test void verificationChallengeMessageIsUnderstandable() {
+        assertThat(ExtractorErrors.describe("ERROR: [youtube] x: Sign in to confirm you’re not a bot"))
+                .startsWith("[SOURCE_ACCESS_DENIED]").contains("access verification could not be completed");
     }
 }

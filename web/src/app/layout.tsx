@@ -19,7 +19,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'MediaForge — Universal Media Downloader & Transcoder',
+  title: 'MediaForge · Universal Media Downloader & Transcoder',
   description:
     'High-performance cross-platform media downloader and universal media converter. Download authorized web media and transcode video, audio, and images seamlessly.',
   keywords: ['media downloader', 'video converter', 'audio transcoder', 'ffmpeg', 'image converter', 'mediaforge'],
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     icon: '/favicon.ico',
   },
   openGraph: {
-    title: 'MediaForge — Universal Media Downloader & Transcoder',
+    title: 'MediaForge · Universal Media Downloader & Transcoder',
     description: 'High-performance, database-free, privacy-first media downloader and converter.',
     url: 'https://mediaforge.local',
     siteName: 'MediaForge',
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'MediaForge — Universal Media Downloader & Transcoder',
+    title: 'MediaForge · Universal Media Downloader & Transcoder',
     description: 'High-performance, database-free, privacy-first media downloader and converter.',
   },
 };
