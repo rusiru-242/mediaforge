@@ -38,6 +38,11 @@ app:
     pool-size: ${DOWNLOAD_WORKERS:2}
     queue-capacity: ${DOWNLOAD_QUEUE_CAPACITY:20}
     user-agent: "MediaForge-Downloader/1.0 (+https://mediaforge.local)"
+    youtube:
+      # bgutil PO token provider (script mode) server directory; set in the Docker image.
+      pot-provider-home: ${YTDLP_POT_PROVIDER_HOME:}
+      # Optional yt-dlp player_client override (e.g. "default,mweb"); empty keeps yt-dlp defaults.
+      player-clients: ${YTDLP_YOUTUBE_PLAYER_CLIENTS:}
   converter:
     ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
     ffprobe-path: ${FFPROBE_PATH:ffprobe}

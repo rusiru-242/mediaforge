@@ -21,6 +21,39 @@ class YtDlpSelectionTest {
         var executor = new YtDlpProcessExecutor(new ObjectMapper(), new com.mediaforge.backend.converter.service.FFmpegProcessExecutor());
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(executor, "downloadTimeoutSeconds")).isEqualTo(3600);
     }
+    @Test void youtubeArgumentsAreConfigurableAndScopedToYoutube() {
+        var executor = new YtDlpProcessExecutor(new ObjectMapper(), new com.mediaforge.backend.converter.service.FFmpegProcessExecutor());
+        var youtube = java.net.URI.create("https://www.youtube.com/shorts/owned");
+        var tiktok = java.net.URI.create("https://www.tiktok.com/@owner/video/123");
+        assertThat(executor.youtubeArguments(youtube)).isEmpty();
+
+        org.springframework.test.util.ReflectionTestUtils.setField(executor, "potProviderHome", "/opt/bgutil/server");
+        org.springframework.test.util.ReflectionTestUtils.setField(executor, "youtubePlayerClients", "default,mweb");
+        assertThat(executor.youtubeArguments(youtube)).containsExactly(
+                "--extractor-args", "youtubepot-bgutilscript:server_home=/opt/bgutil/server",
+                "--extractor-args", "youtube:player_client=default,mweb");
+        assertThat(executor.youtubeArguments(java.net.URI.create("https://youtu.be/owned"))).hasSize(4);
+        assertThat(executor.youtubeArguments(tiktok)).isEmpty();
+
+        // Values that would corrupt the yt-dlp argument are ignored rather than passed through.
+        org.springframework.test.util.ReflectionTestUtils.setField(executor, "potProviderHome", "/opt/a;b");
+        org.springframework.test.util.ReflectionTestUtils.setField(executor, "youtubePlayerClients", "web;rm -rf");
+        assertThat(executor.youtubeArguments(youtube)).isEmpty();
+        assertThat(YtDlpProcessExecutor.inspectionNetworkArguments()).containsSubsequence("--socket-timeout", "20");
+    }
+
+    @Test void youtubeDownloadsReuseInspectedMetadataOtherPlatformsReExtract(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var executor = new YtDlpProcessExecutor(new ObjectMapper(), new com.mediaforge.backend.converter.service.FFmpegProcessExecutor());
+        var inspected = new ObjectMapper().readTree("{\"id\":\"owned\",\"formats\":[]}");
+        var youtube = java.net.URI.create("https://www.youtube.com/watch?v=owned");
+        assertThat(executor.downloadSourceArguments(youtube, inspected, dir))
+                .containsExactly("--load-info-json", dir.resolve("source.info.json").toString());
+        assertThat(new ObjectMapper().readTree(dir.resolve("source.info.json").toFile())).isEqualTo(inspected);
+
+        var instagram = java.net.URI.create("https://instagram.com/reel/owned");
+        assertThat(executor.downloadSourceArguments(instagram, inspected, dir)).containsExactly(instagram.toString());
+    }
+
     @Test void videoSelectorsNeverFallBackToAudioOrIgnoreResolution() {
         for (String format : new String[]{"mp4", "webm"}) {
             String selector = YtDlpProcessExecutor.buildFormatSelector(format, "1080p (Full HD)", true);

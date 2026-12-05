@@ -75,8 +75,63 @@ public class YtDlpProcessExecutor {
     @Value("${app.downloader.js-runtimes:}")
     private String jsRuntimes;
 
+    /** bgutil PO token provider (script mode) server directory; blank disables it. */
+    @Value("${app.downloader.youtube.pot-provider-home:}")
+    private String potProviderHome;
+
+    /** Optional yt-dlp YouTube player_client override, e.g. "default,mweb"; blank keeps yt-dlp defaults. */
+    @Value("${app.downloader.youtube.player-clients:}")
+    private String youtubePlayerClients;
+
+    private static final Pattern PLAYER_CLIENTS = Pattern.compile("-?[a-z0-9_]+(?:,-?[a-z0-9_]+)*");
+
     private List<String> runtimeArguments() {
         return jsRuntimes == null || jsRuntimes.isBlank() ? List.of() : List.of("--js-runtimes", jsRuntimes);
+    }
+
+    /** Short per-request socket timeout for inspection calls; the process-level timeout still applies. */
+    static List<String> inspectionNetworkArguments() {
+        return List.of("--socket-timeout", "20");
+    }
+
+    private String validPotProviderHome() {
+        String home = potProviderHome == null ? "" : potProviderHome.trim();
+        // ';' and ',' are yt-dlp extractor-args separators and would corrupt the argument.
+        return home.isEmpty() || home.contains(";") || home.contains(",") ? "" : home;
+    }
+
+    private String validPlayerClients() {
+        String clients = youtubePlayerClients == null ? "" : youtubePlayerClients.trim().toLowerCase(Locale.ROOT);
+        return PLAYER_CLIENTS.matcher(clients).matches() ? clients : "";
+    }
+
+    /** YouTube-only extractor arguments; other platforms receive an unchanged command. */
+    List<String> youtubeArguments(URI uri) {
+        if (uri == null || !"youtube".equals(PlatformUrls.platform(uri))) return List.of();
+        List<String> args = new ArrayList<>();
+        String home = validPotProviderHome();
+        if (!home.isEmpty()) args.addAll(List.of("--extractor-args", "youtubepot-bgutilscript:server_home=" + home));
+        String clients = validPlayerClients();
+        if (!clients.isEmpty()) args.addAll(List.of("--extractor-args", "youtube:player_client=" + clients));
+        return args;
+    }
+
+    private void logPotProviderConfiguration() {
+        String configured = potProviderHome == null ? "" : potProviderHome.trim();
+        if (configured.isEmpty()) {
+            log.info("YouTube PO token provider: disabled (YTDLP_POT_PROVIDER_HOME not set)");
+            return;
+        }
+        if (validPotProviderHome().isEmpty()) {
+            log.warn("YouTube PO token provider: disabled, YTDLP_POT_PROVIDER_HOME must not contain ';' or ','");
+            return;
+        }
+        boolean present = Files.isRegularFile(Paths.get(configured, "build", "generate_once.js"));
+        if (present) log.info("YouTube PO token provider: bgutil script mode enabled");
+        else log.warn("YouTube PO token provider: build/generate_once.js not found under YTDLP_POT_PROVIDER_HOME; tokens will not be generated");
+        if (youtubePlayerClients != null && !youtubePlayerClients.isBlank() && validPlayerClients().isEmpty()) {
+            log.warn("Ignoring invalid YTDLP_YOUTUBE_PLAYER_CLIENTS value; expected comma-separated client names");
+        }
     }
 
     private List<String> resolvedExecutableCommand;
@@ -117,6 +172,7 @@ public class YtDlpProcessExecutor {
         log.info("Downloader runtime: Java version={} yt-dlp version={} command={} YTDLP_PATH={} JS runtime mode={} Node version={} command={}",
                 System.getProperty("java.version"), extractorVersion, executable, configuredPathStatus,
                 runtimeMode, nodeVersion, nodeExecutable);
+        logPotProviderConfiguration();
     }
 
     private String nodeExecutableCommand() {
@@ -260,6 +316,8 @@ public class YtDlpProcessExecutor {
         List<String> cmd = new ArrayList<>(getExecutableCommand());
         cmd.addAll(runtimeArguments());
         cmd.add("--ignore-config");
+        cmd.addAll(inspectionNetworkArguments());
+        cmd.addAll(youtubeArguments(uri));
         cmd.add("-J");
         cmd.add("--no-playlist");
         cmd.add(uri.toString());
@@ -484,7 +542,7 @@ public class YtDlpProcessExecutor {
         command.addAll(List.of("--print-to-file", "after_move:filepath", manifest.toString()));
         command.addAll(List.of("-o", scratch.resolve("source.%(ext)s").toString()));
         if (task.getMaxSizeBytes() > 0) command.addAll(List.of("--max-filesize", Long.toString(task.getMaxSizeBytes())));
-        command.add(task.getSourceUri().toString());
+        command.addAll(downloadSourceArguments(task.getSourceUri(), source, scratch));
         runExtractorProcess(task, command, Math.max(60, downloadTimeoutSeconds), line -> {
             Matcher matcher = PROGRESS_PERCENT_PATTERN.matcher(line);
             if (matcher.find() && progressCallback != null) {
@@ -528,6 +586,19 @@ public class YtDlpProcessExecutor {
         return result;
     }
 
+    /**
+     * YouTube: download from the already-inspected (and URL-validated) metadata instead of extracting
+     * a second time. This halves YouTube player requests and PO token generations per download, which
+     * lowers the chance of triggering the platform's automated-access checks. Other platforms keep
+     * re-extracting because their stream URLs may depend on extraction-time session cookies.
+     */
+    List<String> downloadSourceArguments(URI sourceUri, JsonNode inspected, Path scratch) throws IOException {
+        if (!"youtube".equals(PlatformUrls.platform(sourceUri))) return List.of(sourceUri.toString());
+        Path info = scratch.resolve("source.info.json");
+        objectMapper.writeValue(info.toFile(), inspected);
+        return List.of("--load-info-json", info.toString());
+    }
+
     static List<String> downloadNetworkArguments() {
         return List.of("--socket-timeout", "30", "--retries", "3", "--fragment-retries", "3",
                 "--extractor-retries", "2", "--concurrent-fragments", "4", "--abort-on-unavailable-fragments");
@@ -553,6 +624,8 @@ public class YtDlpProcessExecutor {
         urlValidator.validateUri(task.getSourceUri());
         List<String> command = new ArrayList<>(getExecutableCommand());
         command.addAll(runtimeArguments());
+        command.addAll(inspectionNetworkArguments());
+        command.addAll(youtubeArguments(task.getSourceUri()));
         command.addAll(List.of("--ignore-config", "--no-playlist", "-J", task.getSourceUri().toString()));
         StringBuilder json = new StringBuilder();
         runExtractorProcess(task, command, Math.max(15, timeoutSeconds), line -> {
